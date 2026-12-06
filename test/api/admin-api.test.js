@@ -433,7 +433,10 @@ test('WhatsApp watchdog: fills gaps, restarts a stuck connection, and asks for a
   await db.query(`update whatsapp_watchdog set restarts = '{}'`);
   await db.query(`update whatsapp_messages set created_at = sent_at`);
   evo.restarts = 0;
-  const tuesday10am = new Date('2026-12-01T13:00:00Z'); // 10:00 in Brazil
+  // the next Tuesday, 10:00 in Brazil (13:00 UTC): after the last message
+  const tuesday10am = new Date();
+  tuesday10am.setUTCHours(13, 0, 0, 0);
+  tuesday10am.setUTCDate(tuesday10am.getUTCDate() + (((2 - tuesday10am.getUTCDay() + 7) % 7) || 7));
   r = await whatsappWatchdog({ now: tuesday10am });
   assert.equal(r.status, 'ok');
   assert.equal(evo.restarts, 1);

@@ -221,9 +221,18 @@ export function ConversationsPage() {
   const connected = connection?.estado === 'open';
   // Messages reaching the system late = the WhatsApp server lost its connection.
   const { data: health, reload: reloadHealth } = useLoad(() => must(supabase.rpc('whatsapp_health')).then((r) => r?.[0] ?? null), []);
-  useInterval(() => { checkConnection(); reloadHealth(); }, 60000);
+  // The connection is followed through the database (the watchdog checks it
+  // every few minutes and Evolution reports drops as they happen), which
+  // costs no server call; the server is asked again only when that picture
+  // disagrees with what the screen shows.
+  useInterval(reloadHealth, 60000);
+  useEffect(() => {
+    if (!health || !connection?.configurado) return;
+    const dbOpen = !['desconectado', 'travado'].includes(health.watch_status) && health.last_state !== 'close';
+    if (dbOpen !== (connection.estado === 'open')) checkConnection();
+  }, [health?.watch_status, health?.last_state, health?.last_state_at]); // eslint-disable-line react-hooks/exhaustive-deps
   // while it shows "disconnected", look again sooner (it may be reconnecting)
-  useInterval(() => { if (connection?.configurado && connection.estado !== 'open') checkConnection(); }, 15000);
+  useInterval(() => { if (connection?.configurado && connection.estado !== 'open') checkConnection(); }, 30000);
   const lateBy = health && health.late_messages >= 3 && health.delay_minutes >= 10 ? health.delay_minutes : 0;
   // the watchdog says only a new QR Code will fix it
   const stuck = health?.watch_status === 'precisa_reconectar';
