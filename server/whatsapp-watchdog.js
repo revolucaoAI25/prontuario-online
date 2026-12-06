@@ -16,9 +16,12 @@ import { connectionState, evolutionConfig, restartInstance, syncFromEvolution } 
 
 const SYNC_HOURS = 3;
 const LATE_MIN = 5; // a message that took longer than this to arrive
-const SILENCE_MIN = 20; // no message at all for this long, while open
+// Silence alone is a weak sign (a quiet hour at the clinic): since Evolution
+// 2.3.8 every silence restart was needless, and each one reconnects the
+// number to WhatsApp. Late messages remain the strong sign.
+const SILENCE_MIN = 45; // no message at all for this long, while open
 const RESTART_EVERY_MIN = 6; // while messages arrive late (draining)
-const SILENT_RESTART_EVERY_MIN = 15; // silence alone (could be a quiet hour)
+const SILENT_RESTART_EVERY_MIN = 60; // silence alone: at most once an hour
 const MAX_RESTARTS = 5; // late after this many restarts in an hour → new QR
 const SETTLE_MIN = 15; // after a new QR Code, old messages flow in: not a problem
 
