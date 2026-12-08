@@ -16,9 +16,15 @@ export function ProceduresTab() {
 
   async function update(id, changes) {
     const { error } = await supabase.from('procedures').update(changes).eq('id', id);
-    if (error) return toast.error(error);
+    if (error) { toast.error(error); return false; }
     loadProcedures(true);
     reload();
+    return true;
+  }
+
+  async function toggleReminder(p, on) {
+    if (!(await update(p.id, { reminder_enabled: on }))) return;
+    toast.info(on ? `Lembretes de "${p.name}" ligados.` : `Lembretes de "${p.name}" desligados; os pendentes foram cancelados.`);
   }
 
   async function add() {
@@ -45,11 +51,12 @@ export function ProceduresTab() {
   return (
     <div className="card">
       <div className="banner" style={{ margin: 14 }}>
-        O lembrete de retorno é enviado esse número de meses depois do último atendimento em que o paciente <b>chegou</b> com o procedimento.
-        Em branco = padrão ({defaultMonths} meses, ajustável em Ajustes → Lembretes).
+        O lembrete de retorno é enviado esse número de meses depois do último atendimento em que o paciente <b>chegou</b> com o procedimento
+        (contando também o histórico do FastClinic). Em branco = padrão ({defaultMonths} meses, ajustável em Ajustes → Lembretes).
+        Desmarque <b>Lembrete</b> nos procedimentos que não devem receber lembrete.
       </div>
       <table className="table">
-        <thead><tr><th>Procedimento</th><th style={{ width: 200 }}>Retorno (meses)</th><th style={{ width: 90 }}>Ativo</th><th style={{ width: 60 }} /></tr></thead>
+        <thead><tr><th>Procedimento</th><th style={{ width: 100 }}>Lembrete</th><th style={{ width: 170 }}>Retorno (meses)</th><th style={{ width: 90 }}>Ativo</th><th style={{ width: 60 }} /></tr></thead>
         <tbody>
           {procedures.map((p) => (
             <tr key={p.id} style={{ opacity: p.active ? 1 : 0.5 }}>
@@ -64,9 +71,14 @@ export function ProceduresTab() {
                 />
               </td>
               <td>
+                <input type="checkbox" checked={p.reminder_enabled} onChange={(e) => toggleReminder(p, e.target.checked)}
+                  aria-label={`Lembrete de retorno de ${p.name}`} title={p.reminder_enabled ? 'Envia lembrete de retorno' : 'Não envia lembrete'} />
+              </td>
+              <td>
                 <input
                   className="input"
                   type="number"
+                  disabled={!p.reminder_enabled}
                   min="1"
                   max="60"
                   style={{ width: 100 }}

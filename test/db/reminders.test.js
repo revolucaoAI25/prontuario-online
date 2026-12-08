@@ -56,7 +56,7 @@ test('attended visit with a procedure creates a reminder due after its period', 
   assert.equal(dateText(rows[0].due_on), await expectedDue(10, 4));
 });
 
-test('imported FastClinic history never creates reminders; a status set here does', async () => {
+test('imported FastClinic history counts while the return is still timely; years-old visits create nothing', async () => {
   const p = await createPatient(db, { name: 'Leda Legado' });
   const legacyVisit = async (daysAgo, status) => (await one(
     db,
@@ -65,14 +65,59 @@ test('imported FastClinic history never creates reminders; a status set here doe
      returning id`,
     [estetica, p, daysAgo, status],
   )).id;
-  const imported = await legacyVisit(30, 'chegou');
+  // Botox (4 months) two years ago: long past, nothing
+  const old = await legacyVisit(730, 'chegou');
+  await db.query(`select add_appointment_procedures($1, array['Botox'])`, [old]);
+  assert.equal((await pending(p)).length, 0, 'years-old history never becomes a reminder');
+
+  // Botox done in FastClinic 100 days ago: due in about 20 days
+  const imported = await legacyVisit(100, 'chegou');
   await db.query(`select add_appointment_procedures($1, array['Botox'])`, [imported]);
-  assert.equal((await pending(p)).length, 0, 'imported visit is ignored');
+  let rows = await pending(p);
+  assert.deepEqual(rows.map((r) => r.procedure_name), ['Botox'], 'the recent imported visit counts');
+  assert.equal(rows[0].source_appointment_id, imported);
+  assert.equal(dateText(rows[0].due_on), await expectedDue(100, 4));
+
+  // 4 months + 20 days ago: due 20 days ago, within the 30-day tolerance
+  const q = await createPatient(db, { name: 'Lia Legado' });
+  const late = (await one(db,
+    `insert into appointments (agenda_id, patient_id, starts_at, ends_at, status, source, legacy_synced_at)
+     values ($1, $2, local_timestamp((clinic_today() - interval '4 months')::date - 20, '10:00'), local_timestamp((clinic_today() - interval '4 months')::date - 20, '11:00'), 'chegou', 'legado', now())
+     returning id`, [estetica, q])).id;
+  await db.query(`select add_appointment_procedures($1, array['Botox'])`, [late]);
+  assert.equal((await pending(q)).length, 1, 'still timely: goes out now');
 
   const bookedBeforeGoLive = await legacyVisit(1, 'confirmado');
   await db.query(`select add_appointment_procedures($1, array['Ultraformer'])`, [bookedBeforeGoLive]);
   await db.query(`update appointments set status = 'chegou' where id = $1`, [bookedBeforeGoLive]);
-  assert.deepEqual((await pending(p)).map((r) => r.procedure_name), ['Ultraformer'], 'marked here after the import');
+  rows = await pending(p);
+  assert.deepEqual(rows.map((r) => r.procedure_name), ['Botox', 'Ultraformer'], 'marked here after the import');
+});
+
+test('reminders on or off per procedure: off cancels them (not the ones made by hand), on brings them back', async () => {
+  const p = await createPatient(db, { name: 'Olga Liga' });
+  await visit(p, 20, ['Botox', 'Limpeza de pele']);
+  // one added by hand in the reminders screen
+  await db.query(`insert into procedures (name) select 'Hidratação' where not exists (select 1 from procedures where name = 'Hidratação')`);
+  await db.query(`insert into reminders (patient_id, procedure_id, due_on, created_manually)
+    select $1, id, clinic_today() + 5, true from procedures where name = 'Hidratação'`, [p]);
+  assert.deepEqual((await pending(p)).map((r) => r.procedure_name), ['Botox', 'Hidratação', 'Limpeza de pele']);
+
+  await db.query(`update procedures set reminder_enabled = false where name in ('Limpeza de pele', 'Hidratação')`);
+  assert.deepEqual((await pending(p)).map((r) => r.procedure_name), ['Botox', 'Hidratação'], 'off: only Botox and the one made by hand');
+  const off = await one(db, `select r.status, r.closed_reason from reminders r join procedures pr on pr.id = r.procedure_id
+    where r.patient_id = $1 and pr.name = 'Limpeza de pele'`, [p]);
+  assert.deepEqual([off.status, off.closed_reason], ['cancelado', 'desativado']);
+
+  // a new visit with a procedure that is off creates nothing
+  const q = await createPatient(db, { name: 'Rui Desligado' });
+  await visit(q, 5, ['Limpeza de pele']);
+  assert.equal((await pending(q)).length, 0);
+
+  // back on: everyone who did it gets the reminder again
+  await db.query(`update procedures set reminder_enabled = true where name in ('Limpeza de pele', 'Hidratação')`);
+  assert.deepEqual((await pending(p)).map((r) => r.procedure_name), ['Botox', 'Hidratação', 'Limpeza de pele']);
+  assert.deepEqual((await pending(q)).map((r) => r.procedure_name), ['Limpeza de pele']);
 });
 
 test('no reminder while the visit has not happened yet', async () => {
