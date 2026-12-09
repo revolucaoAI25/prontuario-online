@@ -35,12 +35,12 @@
   --radius-sm: 10px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  /* Agenda status colors: the clinic's palette (04/11). Background is the
-     named color (verde clarinho, verde médio, azul-bebê, rosa-claro); border, text
-     and dot are darker shades of it. */
-  --st-agendado-bg: #d8f1e5; --st-agendado-bd: #abdcc4; --st-agendado-ink: #2c6a52; --st-agendado-dot: #6cc29a;
-  --st-confirmado-bg: #c4dbb6; --st-confirmado-bd: #9fc08c; --st-confirmado-ink: #3f5a31; --st-confirmado-dot: #79a564;
-  --st-chegou-bg: #bfd9ee; --st-chegou-bd: #93bde0; --st-chegou-ink: #2c5373; --st-chegou-dot: #689cc9;
+  /* Agenda status colors: the clinic's palette (changed 09/12). Background is
+     the named color (Verde-pérola, Oliva-suave, Azul-gelo, Rosa-quartzo); border,
+     text and dot are darker shades of it. */
+  --st-agendado-bg: #e2efe6; --st-agendado-bd: #bcd6c4; --st-agendado-ink: #3d5e48; --st-agendado-dot: #84b093;
+  --st-confirmado-bg: #dde3c2; --st-confirmado-bd: #c0ca98; --st-confirmado-ink: #525b2c; --st-confirmado-dot: #98a55c;
+  --st-chegou-bg: #e4f0f8; --st-chegou-bd: #b7d2e6; --st-chegou-ink: #34566f; --st-chegou-dot: #7ea8c9;
   --st-remarcar-bg: #f6d5db; --st-remarcar-bd: #e9b5bf; --st-remarcar-ink: #8a4553; --st-remarcar-dot: #d98a9b;
   --st-removido-bg: #f4f3f1; --st-removido-bd: #e2dfda; --st-removido-ink: #918c85; --st-removido-dot: #c1bcb4;
   /* Times nobody can book (outside opening hours, lunch, blocked): areia. */
