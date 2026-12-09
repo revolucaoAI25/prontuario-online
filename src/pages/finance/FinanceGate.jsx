@@ -6,7 +6,11 @@ import { Empty } from '../../components/ui.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 
 const KEY = 'financeiro.liberado';
-const IDLE_MS = 30 * 60 * 1000; // asks again after 30 minutes away from it
+// Privacy at the reception desk: the password is asked again after 5 minutes
+// without use, a minute after leaving the Financeiro, or right away with
+// "Bloquear".
+const IDLE_MS = 5 * 60 * 1000;
+const AFTER_LEAVING_MS = 60 * 1000;
 
 function unlockedRecently() {
   try {
@@ -15,9 +19,14 @@ function unlockedRecently() {
     return false;
   }
 }
-function remember() {
-  try { sessionStorage.setItem(KEY, String(Date.now())); } catch { /* asks every time */ }
+function remember(at = Date.now()) {
+  try { sessionStorage.setItem(KEY, String(at)); } catch { /* asks every time */ }
 }
+function forget() {
+  try { sessionStorage.removeItem(KEY); } catch { /* nothing kept */ }
+}
+// "Bloquear" (Financeiro header) closes it at once.
+export const lockFinance = () => window.dispatchEvent(new Event('finance-lock'));
 
 // The Financeiro opens with each person's four-digit password (set by Dr.
 // Everson in Ajustes → Financeiro). On a phone it opens only for the
@@ -36,8 +45,20 @@ export function FinanceGate({ children }) {
     if (state !== 'open') return undefined;
     remember();
     const touch = () => remember();
+    const lock = () => { forget(); setPin(''); setMessage(''); setState('locked'); };
+    // without use for a while, it closes even with the screen open
+    const idle = setInterval(() => { if (!unlockedRecently()) lock(); }, 15_000);
     window.addEventListener('pointerdown', touch);
-    return () => window.removeEventListener('pointerdown', touch);
+    window.addEventListener('keydown', touch);
+    window.addEventListener('finance-lock', lock);
+    return () => {
+      clearInterval(idle);
+      window.removeEventListener('pointerdown', touch);
+      window.removeEventListener('keydown', touch);
+      window.removeEventListener('finance-lock', lock);
+      // left the Financeiro: a minute to come back without the password
+      if (unlockedRecently()) remember(Date.now() - IDLE_MS + AFTER_LEAVING_MS);
+    };
   }, [state]);
 
   async function submit(value) {

@@ -24,7 +24,7 @@ $$;
 
 -- Limpa uma tentativa anterior (só objetos deste sistema, no schema public).
 drop view if exists public.campaign_progress, public.stock_levels, public.whatsapp_conversations cascade;
-drop table if exists public.admin_notes, public.admin_tasks, public.agenda_blocks, public.agenda_hours, public.agenda_openings, public.agenda_slot_times, public.agendas, public.appointment_procedures, public.appointment_types, public.appointments, public.birthday_messages, public.campaign_recipients, public.campaigns, public.chat_channel_members, public.chat_channels, public.chat_messages, public.chat_reads, public.employee_vacations, public.employees, public.expenses, public.finance_pin, public.finance_pin_attempts, public.no_show_alerts, public.note_shortcuts, public.patient_legacy_aliases, public.patient_not_duplicates, public.patients, public.payments, public.private, public.procedures, public.record_attachments, public.record_entries, public.record_entry_revisions, public.reminder_recalc_queue, public.reminders, public.settings, public.staff, public.staff_finance_pins, public.stock_movements, public.stock_products, public.stock_sectors, public.whatsapp_connection_events, public.whatsapp_lid_map, public.whatsapp_messages, public.whatsapp_reads, public.whatsapp_watchdog cascade;
+drop table if exists public.admin_notes, public.admin_tasks, public.agenda_blocks, public.agenda_hours, public.agenda_openings, public.agenda_slot_times, public.agendas, public.appointment_procedures, public.appointment_types, public.appointments, public.birthday_messages, public.campaign_recipients, public.campaigns, public.chat_channel_members, public.chat_channels, public.chat_messages, public.chat_reads, public.employee_vacations, public.employees, public.expenses, public.finance_pin, public.finance_pin_attempts, public.no_show_alerts, public.note_shortcuts, public.patient_legacy_aliases, public.patient_not_duplicates, public.patients, public.payment_deletions, public.payments, public.private, public.procedures, public.record_attachments, public.record_entries, public.record_entry_revisions, public.reminder_recalc_queue, public.reminders, public.settings, public.staff, public.staff_finance_pins, public.stock_movements, public.stock_products, public.stock_sectors, public.whatsapp_connection_events, public.whatsapp_lid_map, public.whatsapp_messages, public.whatsapp_reads, public.whatsapp_watchdog cascade;
 drop type if exists public.appointment_status, public.payment_method, public.payment_status, public.reminder_status, public.staff_role, public.stock_movement_type cascade;
 do $$
 declare
@@ -4227,6 +4227,48 @@ after update of reminder_months, reminder_enabled on procedures
 for each row when (old.reminder_months is distinct from new.reminder_months
                    or old.reminder_enabled is distinct from new.reminder_enabled)
 execute function procedures_queue_reminders();
+
+-- ---------------------------------------------------------------------
+-- supabase/migrations/20261209000037_payment_delete_by_reception.sql
+-- ---------------------------------------------------------------------
+
+-- Financeiro: the reception deletes the entries it made itself (a duplicate,
+-- a wrong value), in the agendas it sees. The admin still deletes any. Every
+-- deleted entry is kept in payment_deletions (what it was, who deleted it and
+-- when), visible to the admin only, so nothing vanishes without a trace.
+
+create table payment_deletions (
+    id bigint generated always as identity primary key,
+    payment_id uuid not null,
+    payment jsonb not null,
+    deleted_by uuid references staff (id) on delete set null,
+    deleted_at timestamptz not null default now()
+);
+create index payment_deletions_at_idx on payment_deletions (deleted_at desc);
+alter table payment_deletions enable row level security;
+create policy payment_deletions_select on payment_deletions for select to authenticated using ((select is_admin()));
+
+create function payments_keep_deleted() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+    insert into payment_deletions (payment_id, payment, deleted_by)
+    values (old.id, to_jsonb(old), auth.uid());
+    return old;
+end;
+$$;
+
+create trigger payments_keep_deleted before delete on payments
+for each row execute function payments_keep_deleted();
+
+drop policy payments_delete on payments;
+create policy payments_delete on payments for delete to authenticated using (
+    (select is_admin())
+    or (
+        (select is_reception())
+        and created_by = (select auth.uid())
+        and (agenda_id is null or agenda_id = any ((select finance_shared_agendas())::uuid[]))
+    )
+);
 
 -- ---------------------------------------------------------------------
 -- supabase/seed.sql

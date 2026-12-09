@@ -11,7 +11,7 @@ import { Empty } from '../components/ui.jsx';
 import { PaymentEditModal } from '../components/PaymentEditModal.jsx';
 import { ExpensesTab } from './finance/ExpensesTab.jsx';
 import { usePeriod } from './finance/period.jsx';
-import { FinanceGate } from './finance/FinanceGate.jsx';
+import { FinanceGate, lockFinance } from './finance/FinanceGate.jsx';
 import { ProductSaleModal } from './finance/ProductSaleModal.jsx';
 
 const summaryFor = (from, to) => must(supabase.rpc('finance_summary', { p_from: from, p_to: to }));
@@ -272,7 +272,10 @@ function FinanceTabs() {
   const Current = TABS.find(([id]) => id === tab)[2];
   return (
     <div className="page">
-      <header className="topbar"><div><h1>Financeiro</h1><div className="sub">Caixa por agenda, recebimentos e despesas</div></div></header>
+      <header className="topbar">
+        <div className="grow"><h1>Financeiro</h1><div className="sub">Caixa por agenda, recebimentos e despesas</div></div>
+        <button type="button" className="btn" onClick={lockFinance} title="Fecha o Financeiro agora; para abrir de novo, só com a senha"><Lock /> Bloquear</button>
+      </header>
       <div className="tabs">
         {TABS.map(([id, text]) => <button key={id} type="button" className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{text}</button>)}
       </div>

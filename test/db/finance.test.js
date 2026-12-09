@@ -126,6 +126,28 @@ test('product sales: their own "Produtos" card, always there; with or without a 
   await db.query(`delete from payments where occurred_on = $1`, [day]);
 });
 
+test('the reception deletes the entries it made itself (a duplicate); the admin any; every deletion is kept', async () => {
+  const day = (await one(db, `select (clinic_today() - 5)::text as d`)).d;
+  const add = (user, agendaKey, amount) => asUser(db, user, () => one(db,
+    `insert into payments (patient_id, agenda_id, amount, method, status, occurred_on) values ($1, $2, $3, 'pix', 'pago', $4) returning id`,
+    [patient, agenda[agendaKey], amount, day]));
+  const del = (user, id) => asUser(db, user, async () => (await db.query(`delete from payments where id = $1`, [id])).rowCount);
+
+  const mine = await add(secretaria, 'estetica', 111);
+  const duplicate = await add(secretaria, 'estetica', 111);
+  const byAdmin = await add(admin, 'estetica', 222);
+  assert.equal(await del(secretaria, duplicate.id), 1, 'her own duplicate');
+  assert.equal(await del(secretaria, byAdmin.id), 0, 'not someone else’s');
+  assert.equal(await del(simone, mine.id), 0, 'professionals do not delete');
+  assert.equal(await del(admin, byAdmin.id), 1);
+
+  const kept = await asUser(db, admin, async () => (await db.query(
+    `select payment->>'amount' as amount, deleted_by from payment_deletions where payment_id = any($1) order by id`, [[duplicate.id, byAdmin.id]])).rows);
+  assert.deepEqual(kept.map((k) => [Number(k.amount), k.deleted_by]), [[111, secretaria], [222, admin]]);
+  assert.equal((await asUser(db, secretaria, () => db.query(`select * from payment_deletions`))).rows.length, 0, 'the log is for the admin');
+  await db.query(`delete from payments where occurred_on = $1`, [day]);
+});
+
 test('expenses: the reception records and edits them, only the admin deletes, professionals do not see them', async () => {
   const expense = await asUser(db, secretaria, () =>
     one(db, `insert into expenses (occurred_on, description, category, amount, method) values (clinic_today() - 1, 'Cesta básica', 'Compras', 300, 'dinheiro') returning id, created_by`),

@@ -13,7 +13,9 @@ import { Field, Modal } from './ui.jsx';
 // deleting stays with the administrator.
 export function PaymentEditModal({ payment, onClose, onSaved }) {
   const toast = useToast();
-  const { isAdmin } = useAuth();
+  const { isAdmin, isReception, staff } = useAuth();
+  // The admin deletes any entry; the reception, the ones it made (a duplicate).
+  const canDelete = isAdmin || (isReception && payment.created_by === staff?.id);
   const { data: agendas = [] } = useLoad(() => must(supabase.from('agendas').select('id, name, finance_shared').eq('active', true).order('sort_order')), []);
   const [form, setForm] = useState({
     amount: String(payment.amount).replace('.', ','),
@@ -53,8 +55,9 @@ export function PaymentEditModal({ payment, onClose, onSaved }) {
   async function remove() {
     // eslint-disable-next-line no-alert
     if (!window.confirm(`Apagar o lançamento de ${formatMoney(payment.amount)} (${formatDay(payment.occurred_on)})?`)) return null;
-    const { error } = await supabase.from('payments').delete().eq('id', payment.id);
+    const { data, error } = await supabase.from('payments').delete().eq('id', payment.id).select('id');
     if (error) return toast.error(error);
+    if (!data?.length) return toast.error('Só dá para apagar os lançamentos que você mesmo fez.');
     toast.info('Lançamento apagado.');
     return onSaved();
   }
@@ -62,7 +65,7 @@ export function PaymentEditModal({ payment, onClose, onSaved }) {
   return (
     <Modal title="Editar lançamento" onClose={onClose}
       footer={<>
-        {isAdmin && <button type="button" className="btn btn-ghost" style={{ color: 'var(--danger)', marginRight: 'auto' }} onClick={remove}><Trash2 /> Apagar</button>}
+        {canDelete && <button type="button" className="btn btn-ghost" style={{ color: 'var(--danger)', marginRight: 'auto' }} onClick={remove}><Trash2 /> Apagar</button>}
         <button type="button" className="btn" onClick={onClose}>Cancelar</button>
         <button type="button" className="btn btn-primary" disabled={saving} onClick={save}>Salvar alteração</button>
       </>}>
