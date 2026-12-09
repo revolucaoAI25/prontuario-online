@@ -3,6 +3,19 @@ import { supabase } from '../lib/supabase.js';
 
 const AuthContext = createContext(null);
 
+// How long a login lasts on a computer before the e-mail and password are
+// asked again. The reception's (a shared desk) lasts 5 hours; the others
+// stay signed in.
+const LOGIN_LIMIT_MS = { secretaria: 5 * 60 * 60 * 1000 };
+const loginKey = (userId) => `login.desde.${userId}`;
+export const LOGIN_EXPIRED_KEY = 'login.expirou';
+function readStorage(storage, key) {
+  try { return storage.getItem(key); } catch { return null; }
+}
+function writeStorage(storage, key, value) {
+  try { if (value == null) storage.removeItem(key); else storage.setItem(key, value); } catch { /* private mode */ }
+}
+
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(undefined);
   const [staff, setStaff] = useState(null);
@@ -25,6 +38,28 @@ export function AuthProvider({ children }) {
       .then(({ data }) => setStaff(data ?? null))
       .finally(() => setStaffLoading(false));
   }, [userId]);
+
+  // The reception's login expires after LOGIN_LIMIT_MS.
+  const limit = LOGIN_LIMIT_MS[staff?.role];
+  useEffect(() => {
+    if (!userId || !limit) return undefined;
+    // logged in before this rule existed: the count starts now
+    if (!readStorage(localStorage, loginKey(userId))) writeStorage(localStorage, loginKey(userId), String(Date.now()));
+    const check = () => {
+      const since = Number(readStorage(localStorage, loginKey(userId)));
+      if (since && Date.now() - since > limit) {
+        writeStorage(sessionStorage, LOGIN_EXPIRED_KEY, '1');
+        // the time is cleared only once the session is gone, so a page
+        // closed halfway still finds it expired when opened again
+        supabase.auth.signOut({ scope: 'local' }).finally(() => writeStorage(localStorage, loginKey(userId), null));
+      }
+    };
+    check();
+    const id = setInterval(check, 60_000);
+    // a computer that slept or a tab left in the background checks on return
+    document.addEventListener('visibilitychange', check);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', check); };
+  }, [userId, limit]);
 
   const value = {
     session,
@@ -49,8 +84,19 @@ export function AuthProvider({ children }) {
       if (!error) setStaff((s) => ({ ...s, chat_muted_channels: next }));
       return error;
     },
-    signIn: (email, password) => supabase.auth.signInWithPassword({ email, password }),
-    signOut: () => supabase.auth.signOut(),
+    signIn: async (email, password) => {
+      const result = await supabase.auth.signInWithPassword({ email, password });
+      const id = result.data?.user?.id;
+      if (id) {
+        writeStorage(localStorage, loginKey(id), String(Date.now()));
+        writeStorage(sessionStorage, LOGIN_EXPIRED_KEY, null);
+      }
+      return result;
+    },
+    signOut: () => {
+      if (userId) writeStorage(localStorage, loginKey(userId), null);
+      return supabase.auth.signOut();
+    },
   };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

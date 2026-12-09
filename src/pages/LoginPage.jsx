@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useAuth } from '../context/AuthContext.jsx';
+import { LOGIN_EXPIRED_KEY, useAuth } from '../context/AuthContext.jsx';
 
 export function LoginPage({ noAccess }) {
   const { signIn, signOut } = useAuth();
@@ -7,6 +7,9 @@ export function LoginPage({ noAccess }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [expired] = useState(() => {
+    try { return sessionStorage.getItem(LOGIN_EXPIRED_KEY) === '1'; } catch { return false; }
+  });
 
   async function submit(e) {
     e.preventDefault();
@@ -33,6 +36,7 @@ export function LoginPage({ noAccess }) {
             </>
           ) : (
             <>
+              {expired && <div className="banner" style={{ marginBottom: 16 }}>Por segurança, o acesso da recepção vale 5 horas. Entre de novo com o e-mail e a senha.</div>}
               <div className="field"><label htmlFor="email">E-mail</label>
                 <input id="email" className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
               </div>

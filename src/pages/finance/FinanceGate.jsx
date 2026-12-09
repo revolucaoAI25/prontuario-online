@@ -6,11 +6,8 @@ import { Empty } from '../../components/ui.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 
 const KEY = 'financeiro.liberado';
-// Privacy at the reception desk: the password is asked again after 5 minutes
-// without use, a minute after leaving the Financeiro, or right away with
-// "Bloquear".
-const IDLE_MS = 5 * 60 * 1000;
-const AFTER_LEAVING_MS = 60 * 1000;
+// Asks again after 30 minutes away from it, or right away with "Bloquear".
+const IDLE_MS = 30 * 60 * 1000;
 
 function unlockedRecently() {
   try {
@@ -19,8 +16,8 @@ function unlockedRecently() {
     return false;
   }
 }
-function remember(at = Date.now()) {
-  try { sessionStorage.setItem(KEY, String(at)); } catch { /* asks every time */ }
+function remember() {
+  try { sessionStorage.setItem(KEY, String(Date.now())); } catch { /* asks every time */ }
 }
 function forget() {
   try { sessionStorage.removeItem(KEY); } catch { /* nothing kept */ }
@@ -56,8 +53,6 @@ export function FinanceGate({ children }) {
       window.removeEventListener('pointerdown', touch);
       window.removeEventListener('keydown', touch);
       window.removeEventListener('finance-lock', lock);
-      // left the Financeiro: a minute to come back without the password
-      if (unlockedRecently()) remember(Date.now() - IDLE_MS + AFTER_LEAVING_MS);
     };
   }, [state]);
 
